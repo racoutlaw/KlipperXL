@@ -1885,6 +1885,7 @@ class PuppyBootloader:
     ALIGN_MAX_ATTEMPTS = 10     # HOMING_MAX_ATTEMPTS
     ALIGN_MAX_DIFF = 1.0        # axis_home_invert_min/max_diff: -1 .. +1 mm
     ALIGN_BACKOFF_MM = 2.0      # HOMING_BACKOFF_POST_MM (X)
+    ALIGN_FRONT_BACKOFF_MM = 10.0   # align_locks() - off the front frame again
     ALIGN_SLOW_SPEED = 50.0     # SLOW_MOVE_MM_S
     ALIGN_TRAVEL_SPEED = 400.0  # TRAVEL_MOVE_MM_S
     # After the right edge bump the way back to the left frame is the whole X
@@ -6334,8 +6335,24 @@ class PuppyBootloader:
                                  self.ALIGN_TRAVEL_SPEED)
         else:
             # "A bit back in case the carriage is near tool"
-            self._align_homing_move(1, self.SAFE_Y_WITHOUT_TOOL - self.DOCK_Y,
-                                    self.ALIGN_HOMING_SPEED, must_trigger=False)
+            away = self.SAFE_Y_WITHOUT_TOOL - self.DOCK_Y
+            moved = self._align_homing_move(1, away, self.ALIGN_HOMING_SPEED,
+                                            must_trigger=False)
+            if moved < abs(away) - .5:
+                # Stock 6.10.3 and later (toolchanger_xl.cpp): "If we
+                # hit something, it means we're at the front of the printer.
+                # Back of a bit, otherwise we'll be sliding on the front edge,
+                # falsely triggering Y endstops during the X move".  Without
+                # it a G28 with the head left near the front frame, no tool on
+                # it and its position unknown ended in "No trigger on
+                # stepper_x after full movement" (2026-12-10).
+                back = self._align_homing_move(1, self.ALIGN_FRONT_BACKOFF_MM,
+                                               self.ALIGN_HOMING_SPEED,
+                                               must_trigger=False)
+                if back < self.ALIGN_FRONT_BACKOFF_MM - .5:
+                    raise gcmd.error("Toolchanger lock alignment: the Y axis"
+                                     " hit something both ways - check nothing"
+                                     " blocks the carriage")
         toolhead.wait_moves()
         self._align_home_x_inverted(gcmd)       # "Bump right edge"
         # "Return to left edge before homing": stock sets X = X_MAX_POS and

@@ -1,3 +1,36 @@
+## 2026-12-10
+
+### FIXED: homing stopped with "No trigger on stepper_x after full movement"
+
+- It happened only when three things came together: the head was near the
+  front of the printer, Klipper did not know where it was (after a restart,
+  for example), and no tool was on it. Homing again usually worked, which made
+  it look random
+- Homing first moves the head toward the front, to get clear of the docks.
+  Already near the front, it hit the frame there and then rubbed along it on
+  the way to the right edge. That read as the right edge, so it backed up -
+  into the left frame - and then found nothing where the edge should be
+- Now, when that first move hits the front, the head backs off 10 mm before it
+  goes right. This is stock Prusa's own step (in their firmware since at least
+  6.10.3); ours was taken from 6.4.0, which did not have it
+
+**Tested** on the printer with KlipperXL-Plus, which has the same step: from
+the front-left corner it failed 2 of 2 before and 0 of 12 after, from three
+places along the front. For KlipperXL the same change was run in Python
+against the real `puppy_bootloader.py` with only the hardware faked. Not run
+on a KlipperXL install
+
+**To update** (in your KlipperXL folder, after `git pull`):
+
+```
+cp klippy/puppy_bootloader.py ~/klipper/klippy/extras/
+sudo systemctl restart klipper
+```
+
+Files: `klippy/puppy_bootloader.py`
+
+---
+
 ## 2026-11-27
 
 ### ADDED: calibrate the filament sensors before your first print
